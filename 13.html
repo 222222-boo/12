@@ -1,0 +1,1733 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>聖誕夜終極竊寶計畫</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #0b1120;
+      font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      color: #f8fafc;
+    }
+    #game-wrapper {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 20%, #1e293b 0%, #090d16 100%);
+    }
+    canvas {
+      display: block;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7), 0 0 0 2px rgba(248, 250, 252, 0.12);
+      border-radius: 14px;
+      background: #111827;
+      max-width: 100%;
+      max-height: 100%;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .btn-christmas {
+      background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+      box-shadow: 0 4px 0 #7f1d1d, 0 10px 20px rgba(239, 68, 68, 0.35);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+    }
+    .btn-christmas:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-christmas:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #7f1d1d; }
+    .btn-gold {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      box-shadow: 0 4px 0 #92400e, 0 10px 20px rgba(245, 158, 11, 0.3);
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-gold:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-gold:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #92400e; }
+    .btn-slate {
+      background: linear-gradient(135deg, #334155 0%, #1e293b 100%);
+      box-shadow: 0 4px 0 #0f172a;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-slate:hover:not(:disabled) { filter: brightness(1.15); transform: translateY(-1px); }
+    .btn-slate:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #0f172a; }
+    .alert-pulse { animation: alertPulse 0.45s infinite alternate; }
+    @keyframes alertPulse {
+      from { box-shadow: 0 0 8px rgba(239, 68, 68, 0.4); }
+      to { box-shadow: 0 0 22px rgba(239, 68, 68, 0.95); }
+    }
+    /* 全螢幕雪花背景 */
+    #global-snow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 25;
+      overflow: hidden;
+    }
+    .global-flake {
+      position: absolute;
+      top: -10px;
+      background: #ffffff;
+      border-radius: 50%;
+      opacity: 0.7;
+      animation: fall linear infinite;
+    }
+    @keyframes fall {
+      to {
+        transform: translateY(105vh) translateX(25px);
+      }
+    }
+    /* 結算畫面獨立圖片容器 */
+    .result-art-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      background-color: #0f172a;
+      background-repeat: no-repeat;
+      background-size: contain;
+      background-position: center;
+    }
+    .result-art-win {
+      border-color: rgba(251, 191, 36, 0.55);
+      background-image: url('1.jpeg');
+    }
+    .result-art-fail {
+      border-color: rgba(248, 113, 113, 0.55);
+      background-image: url('Gemini_Generated_Image_abc5cd9fbed0f79e.jpeg');
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <!-- 全螢幕飄雪層 -->
+    <div id="global-snow"></div>
+
+    <!-- 主遊戲畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 遊戲內 HUD -->
+    <div id="hud" class="hidden fixed inset-x-0 top-0 p-3 sm:p-4 pointer-events-none z-20 flex flex-wrap items-start justify-between gap-2">
+      <!-- 左側：關卡與禮物進度 -->
+      <div class="glass rounded-2xl px-4 py-2.5 flex items-center gap-4 pointer-events-auto shadow-lg">
+        <div>
+          <div id="hud-level-name" class="text-sm sm:text-base font-black text-amber-300 tracking-wide">第一關：普通人家</div>
+          <div class="flex items-center gap-3 text-xs sm:text-sm font-bold mt-0.5">
+            <span class="text-emerald-300">🎁 <span id="hud-gifts">0/3</span></span>
+            <span id="hud-phase-badge" class="hidden px-2 py-0.5 rounded-full bg-red-600/80 text-white text-[11px]">BOSS 階段 1</span>
+            <span id="hud-status-badge" class="px-2 py-0.5 rounded-full bg-slate-700 text-slate-200 text-[11px]">潛行中</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中間：警戒值條 -->
+      <div id="hud-alert-box" class="glass rounded-2xl px-4 py-2 w-48 sm:w-64 shadow-lg">
+        <div class="flex justify-between items-center text-xs font-bold mb-1">
+          <span class="text-slate-200">警戒值</span>
+          <span id="hud-alert-text" class="text-emerald-300">0%</span>
+        </div>
+        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-600">
+          <div id="hud-alert-bar" class="h-full w-0 bg-emerald-400 transition-all duration-75"></div>
+        </div>
+      </div>
+
+      <!-- 右側：功能按鈕 -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="btn-mute" class="glass hover:bg-slate-700/80 rounded-xl px-3 py-2 text-sm font-bold shadow-lg" title="音效開關">🔊 音效</button>
+        <button id="btn-restart" class="glass hover:bg-slate-700/80 rounded-xl px-3 py-2 text-sm font-bold shadow-lg" title="重試本關">↻ 重來</button>
+        <button id="btn-menu" class="glass hover:bg-slate-700/80 rounded-xl px-3 py-2 text-sm font-bold shadow-lg" title="返回選單">選單</button>
+      </div>
+    </div>
+
+    <!-- 底部操作提示條 -->
+    <div id="controls-bar" class="hidden fixed bottom-3 inset-x-0 flex justify-center pointer-events-none z-20 px-3">
+      <div class="glass rounded-full px-4 py-1.5 text-xs sm:text-sm text-slate-200 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 shadow-xl">
+        <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded text-amber-300 font-bold">WASD</kbd> / 方向鍵 移動</span>
+        <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded text-sky-300 font-bold">Shift</kbd> 躡手躡腳</span>
+        <span><kbd class="px-1.5 py-0.5 bg-slate-700 rounded text-emerald-300 font-bold">E</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-700 rounded text-emerald-300 font-bold">空白鍵</kbd> 長按偷竊</span>
+        <span id="escape-hint" class="hidden text-emerald-300 font-black animate-pulse">✨ 快回到綠色出口逃脫！</span>
+      </div>
+    </div>
+
+    <!-- 行動裝置虛擬按鍵（窄螢幕顯示） -->
+    <div id="touch-controls" class="hidden fixed bottom-12 left-4 right-4 flex justify-between items-end z-20 pointer-events-none">
+      <div class="grid grid-cols-3 gap-1.5 pointer-events-auto opacity-85">
+        <div></div>
+        <button data-key="ArrowUp" class="touch-btn w-12 h-12 rounded-xl glass font-black text-lg active:bg-slate-600">▲</button>
+        <div></div>
+        <button data-key="ArrowLeft" class="touch-btn w-12 h-12 rounded-xl glass font-black text-lg active:bg-slate-600">◀</button>
+        <button data-key="ArrowDown" class="touch-btn w-12 h-12 rounded-xl glass font-black text-lg active:bg-slate-600">▼</button>
+        <button data-key="ArrowRight" class="touch-btn w-12 h-12 rounded-xl glass font-black text-lg active:bg-slate-600">▶</button>
+      </div>
+      <div class="flex flex-col gap-2 pointer-events-auto opacity-90">
+        <button data-key="KeyE" class="touch-btn px-5 py-3.5 rounded-2xl btn-gold text-sm font-black text-slate-950">長按偷竊</button>
+        <button data-key="ShiftLeft" class="touch-btn px-5 py-2.5 rounded-2xl btn-slate text-xs font-bold">潛行 Shift</button>
+      </div>
+    </div>
+
+    <!-- 主選單 / 關卡選擇 -->
+    <div id="screen-menu" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+      <div class="glass rounded-3xl p-6 sm:p-8 max-w-3xl w-full shadow-2xl border border-amber-300/25">
+        <div class="text-center mb-5">
+          <div class="inline-block px-3 py-1 rounded-full bg-red-600/30 border border-red-400/40 text-red-200 text-xs font-bold mb-2">🎄 2D 俯視角潛行喜劇遊戲</div>
+          <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-300 to-red-400 drop-shadow">
+            🎅 聖誕夜終極竊寶計畫
+          </h1>
+          <p class="text-slate-300 text-sm sm:text-base mt-2">
+            趁著聖誕夜潛入屋內、躲避視線、溜進衣櫃與聖誕樹後，把所有禮物通通打包帶走！
+          </p>
+        </div>
+
+        <!-- 聖誕倒數計時器 -->
+        <div class="mb-5 p-3 sm:p-4 rounded-2xl bg-slate-900/70 border border-amber-300/30 text-center shadow-inner">
+          <div id="xmas-countdown-label" class="text-xs sm:text-sm font-bold text-emerald-300 mb-1">⏳ 距離聖誕節還有</div>
+          <div id="xmas-countdown" class="text-xl sm:text-3xl font-black text-amber-300 tracking-wider font-mono">--天 --時 --分 --秒</div>
+        </div>
+
+        <div id="level-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10 text-xs sm:text-sm text-slate-300">
+          <div class="flex items-center gap-2">
+            <span>操作：WASD 移動 · Shift 潛行 · E / Space 偷竊</span>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" class="btn-upload-win px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/30 font-bold text-amber-200 text-xs">🖼️ 勝利圖</button>
+            <button type="button" class="btn-upload-fail px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-red-400/30 font-bold text-red-200 text-xs">🖼️ 失敗圖</button>
+            <button id="btn-menu-mute" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold">🔊 音效：開啟</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 隱藏的結算圖上傳輸入框（勝利 / 失敗分開） -->
+    <input type="file" id="win-image-input" accept="image/*" class="hidden" />
+    <input type="file" id="fail-image-input" accept="image/*" class="hidden" />
+
+    <!-- 關卡失敗畫面 -->
+    <div id="screen-fail" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-red-950/75 backdrop-blur-sm">
+      <div class="glass rounded-3xl p-5 sm:p-6 max-w-md w-full text-center shadow-2xl border border-red-400/35">
+        <div id="fail-art-frame" class="result-art-frame result-art-fail mb-4 flex items-center justify-center" role="img" aria-label="任務失敗，被發現了！">
+          <div id="fail-art-fallback" class="hidden px-4 py-3 text-center">
+            <p class="text-xs text-slate-300 mb-2">預覽環境未直接載入 <span class="text-red-300 font-bold">Gemini_Generated_Image_abc5cd9fbed0f79e.jpeg</span></p>
+            <button type="button" class="btn-upload-fail px-4 py-2 rounded-xl btn-christmas text-xs font-black text-white">選擇失敗圖片</button>
+          </div>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-black text-red-400">任務失敗...</h2>
+        <p id="fail-reason" class="text-slate-200 mt-1.5 mb-5 text-sm sm:text-base">
+          警報大作，聖誕夜計畫暫時泡湯了！要不要再試一次？
+        </p>
+        <div class="flex gap-3 justify-center flex-wrap mb-3">
+          <button id="btn-fail-retry" class="btn-christmas px-6 py-2.5 rounded-2xl font-black text-white">重試關卡</button>
+          <button id="btn-fail-menu" class="btn-slate px-5 py-2.5 rounded-2xl font-bold text-slate-200">返回選單</button>
+        </div>
+        <button type="button" class="btn-upload-fail text-[11px] text-slate-300/80 hover:text-red-300 underline underline-offset-4">更換失敗圖片</button>
+      </div>
+    </div>
+
+    <!-- 關卡通過畫面 -->
+    <div id="screen-win" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-emerald-950/70 backdrop-blur-sm">
+      <div class="glass rounded-3xl p-5 sm:p-6 max-w-md w-full text-center shadow-2xl border border-amber-300/35">
+        <div id="win-art-frame" class="result-art-frame result-art-win mb-4 flex items-center justify-center" role="img" aria-label="任務完成，偷走了所有禮物！">
+          <div id="win-art-fallback" class="hidden px-4 py-3 text-center">
+            <p class="text-xs text-slate-300 mb-2">預覽環境未直接載入 <span class="text-amber-300 font-bold">1.jpeg</span></p>
+            <button type="button" class="btn-upload-win px-4 py-2 rounded-xl btn-gold text-xs font-black text-slate-950">選擇勝利圖片</button>
+          </div>
+        </div>
+        <h2 id="win-title" class="text-2xl sm:text-3xl font-black text-amber-300">任務完成！</h2>
+        <p id="win-comment" class="text-slate-200 mt-1.5 mb-4 text-sm sm:text-base">
+          你成功在無人察覺的情況下搬空了聖誕樹！
+        </p>
+        <div class="grid grid-cols-2 gap-3 mb-5 text-sm">
+          <div class="bg-slate-900/70 rounded-xl p-2.5 border border-white/10">
+            <div class="text-slate-400 text-xs">偷得禮物</div>
+            <div id="win-gifts" class="text-xl font-black text-emerald-300">3/3</div>
+          </div>
+          <div class="bg-slate-900/70 rounded-xl p-2.5 border border-white/10">
+            <div class="text-slate-400 text-xs">通關時間</div>
+            <div id="win-time" class="text-xl font-black text-amber-300">00:00</div>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-3 justify-center mb-3">
+          <button id="btn-win-next" class="btn-gold px-6 py-2.5 rounded-2xl font-black text-slate-950">繼續下一關</button>
+          <button id="btn-win-retry" class="btn-slate px-4 py-2.5 rounded-2xl font-bold text-slate-200">再玩一次</button>
+          <button id="btn-win-menu" class="btn-slate px-4 py-2.5 rounded-2xl font-bold text-slate-200">關卡選單</button>
+        </div>
+        <button type="button" class="btn-upload-win text-[11px] text-slate-300/80 hover:text-amber-300 underline underline-offset-4">更換勝利圖片</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 基礎常數與畫布設定
+      // ============================================================
+      const WORLD_W = 960;
+      const WORLD_H = 600;
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      let state = 'menu'; // menu | playing | fail | win
+
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const scale = Math.min(vw / WORLD_W, vh / WORLD_H) * 0.96;
+        canvas.width = WORLD_W;
+        canvas.height = WORLD_H;
+        canvas.style.width = `${Math.floor(WORLD_W * scale)}px`;
+        canvas.style.height = `${Math.floor(WORLD_H * scale)}px`;
+        document.getElementById('touch-controls').classList.toggle('hidden', vw > 820 || state !== 'playing');
+      }
+      window.addEventListener('resize', resizeCanvas);
+
+      // ============================================================
+      // Web Audio API 合成音效系統
+      // ============================================================
+      const sound = {
+        ctx: null,
+        muted: false,
+        lastStep: 0,
+        lastBeep: 0,
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        },
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        },
+        tone(freq, dur, type = 'sine', vol = 0.08, slide = null) {
+          if (this.muted || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (slide) osc.frequency.exponentialRampToValueAtTime(slide, now + dur);
+            gain.gain.setValueAtTime(vol, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + dur);
+          } catch (_) {}
+        },
+        playStep(sneaking) {
+          const now = performance.now();
+          if (now - this.lastStep < (sneaking ? 380 : 220)) return;
+          this.lastStep = now;
+          this.tone(sneaking ? 110 : 160, 0.05, 'triangle', sneaking ? 0.025 : 0.045, 70);
+        },
+        playStealTick() {
+          this.tone(520 + Math.random() * 140, 0.06, 'sine', 0.045);
+        },
+        playStealSuccess(special = false) {
+          this.tone(523.25, 0.12, 'triangle', 0.09);
+          setTimeout(() => this.tone(659.25, 0.12, 'triangle', 0.09), 80);
+          setTimeout(() => this.tone(special ? 1046.5 : 783.99, 0.25, 'triangle', 0.11), 160);
+        },
+        playAlertBeep(ratio) {
+          const now = performance.now();
+          const interval = Math.max(120, 420 - ratio * 280);
+          if (now - this.lastBeep < interval) return;
+          this.lastBeep = now;
+          this.tone(320 + ratio * 380, 0.08, 'sawtooth', 0.04 + ratio * 0.03);
+        },
+        playCaught() {
+          this.tone(240, 0.35, 'sawtooth', 0.12, 95);
+          setTimeout(() => this.tone(180, 0.45, 'square', 0.1, 65), 140);
+        },
+        playWin() {
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((n, i) => setTimeout(() => this.tone(n, 0.24, 'triangle', 0.1), i * 110));
+        },
+        playPhaseUp() {
+          this.tone(220, 0.25, 'sawtooth', 0.1, 440);
+          setTimeout(() => this.tone(440, 0.3, 'sawtooth', 0.1, 180), 220);
+        }
+      };
+
+      // ============================================================
+      // 獨立結算圖片管理（勝利: 1.jpeg / 失敗: Gemini_Generated_Image_abc5cd9fbed0f79e.jpeg）
+      // ============================================================
+      const WIN_IMG_KEY = 'heist_win_img';
+      const FAIL_IMG_KEY = 'heist_lose_img';
+      const DEFAULT_WIN_IMG = '1.jpeg';
+      const DEFAULT_FAIL_IMG = 'Gemini_Generated_Image_abc5cd9fbed0f79e.jpeg';
+
+      let customWinImg = null;
+      let customFailImg = null;
+      try {
+        customWinImg = localStorage.getItem(WIN_IMG_KEY);
+        customFailImg = localStorage.getItem(FAIL_IMG_KEY);
+      } catch (_) {}
+
+      const winArtFrame = document.getElementById('win-art-frame');
+      const failArtFrame = document.getElementById('fail-art-frame');
+      const winArtFallback = document.getElementById('win-art-fallback');
+      const failArtFallback = document.getElementById('fail-art-fallback');
+      const winFileInput = document.getElementById('win-image-input');
+      const failFileInput = document.getElementById('fail-image-input');
+
+      function applyArtworkToFrame(frame, fallback, src) {
+        frame.style.backgroundImage = `url('${src}')`;
+        frame.style.backgroundPosition = 'center';
+        frame.style.backgroundSize = 'contain';
+        const probe = new Image();
+        probe.onload = () => fallback.classList.add('hidden');
+        probe.onerror = () => fallback.classList.remove('hidden');
+        probe.src = src;
+      }
+
+      function applyAllResultArtwork() {
+        applyArtworkToFrame(winArtFrame, winArtFallback, customWinImg || DEFAULT_WIN_IMG);
+        applyArtworkToFrame(failArtFrame, failArtFallback, customFailImg || DEFAULT_FAIL_IMG);
+      }
+
+      document.querySelectorAll('.btn-upload-win').forEach(btn => {
+        btn.addEventListener('click', () => winFileInput.click());
+      });
+      document.querySelectorAll('.btn-upload-fail').forEach(btn => {
+        btn.addEventListener('click', () => failFileInput.click());
+      });
+
+      winFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          customWinImg = ev.target.result;
+          try { localStorage.setItem(WIN_IMG_KEY, customWinImg); } catch (_) {}
+          applyAllResultArtwork();
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      failFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          customFailImg = ev.target.result;
+          try { localStorage.setItem(FAIL_IMG_KEY, customFailImg); } catch (_) {}
+          applyAllResultArtwork();
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      // ============================================================
+      // 遊戲進度儲存
+      // ============================================================
+      const SAVE_KEY = 'xmas_heist_progress_v1';
+      let progress = { unlocked: 1, cleared: [] };
+      try {
+        const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+        if (saved && typeof saved.unlocked === 'number') progress = saved;
+      } catch (_) {}
+      function saveProgress() {
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); } catch (_) {}
+      }
+
+      // ============================================================
+      // 四個關卡定義
+      // ============================================================
+      const LEVELS = [
+        {
+          id: 1,
+          icon: '🏠',
+          name: '第一關：普通人家',
+          shortDesc: '趁屋主穿著聖誕毛衣喝可可巡邏時，偷走客廳的 3 份禮物並從大門逃脫。',
+          winComment: '屋主明天起床應該會以為是壁爐把禮物吃掉了！',
+          theme: 'house',
+          isBoss: false,
+          spawn: { x: 80, y: 510 },
+          exit: { x: 36, y: 468, w: 72, h: 80 },
+          rugs: [
+            { x: 340, y: 210, w: 280, h: 180, color: '#7f1d1d', border: '#f59e0b' }
+          ],
+          decor: [
+            { type: 'fireplace', x: 430, y: 26, w: 100, h: 36 },
+            { type: 'bed', x: 760, y: 70, w: 130, h: 110 },
+            { type: 'tv', x: 70, y: 120, w: 26, h: 110 }
+          ],
+          walls: [
+            { x: 0, y: 0, w: 960, h: 24 },
+            { x: 0, y: 576, w: 960, h: 24 },
+            { x: 0, y: 0, w: 24, h: 600 },
+            { x: 936, y: 0, w: 24, h: 600 },
+            { x: 260, y: 24, w: 22, h: 180 },
+            { x: 260, y: 310, w: 22, h: 140 },
+            { x: 640, y: 180, w: 22, h: 230 },
+            { x: 400, y: 440, w: 160, h: 22 }
+          ],
+          hidingSpots: [
+            { type: 'tree', x: 480, y: 300, r: 34 },
+            { type: 'closet', x: 140, y: 68, r: 30 },
+            { type: 'closet', x: 830, y: 490, r: 30 }
+          ],
+          gifts: [
+            { x: 480, y: 235, color: '#ef4444', ribbon: '#fde047' },
+            { x: 740, y: 300, color: '#10b981', ribbon: '#f8fafc' },
+            { x: 165, y: 260, color: '#3b82f6', ribbon: '#fde047' }
+          ],
+          enemies: [
+            {
+              type: 'owner', x: 350, y: 140, speed: 78, viewDist: 165, viewAngle: 0.95,
+              waypoints: [
+                { x: 340, y: 140, look: 0.4, wait: 1.0 },
+                { x: 560, y: 140, look: 1.6, wait: 1.2 },
+                { x: 560, y: 380, look: 3.14, wait: 1.0 },
+                { x: 340, y: 380, look: -1.4, wait: 1.0 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 2,
+          icon: '🐕',
+          name: '第二關：狗狗看守之家',
+          shortDesc: '除了屋主，還有聽覺靈敏的看門狗！記得按住 Shift 躡手躡腳偷走 4 份禮物。',
+          winComment: '狗狗只顧著搖尾巴，完全沒發現你搬光了牠的零食禮盒！',
+          theme: 'house',
+          isBoss: false,
+          spawn: { x: 84, y: 506 },
+          exit: { x: 36, y: 468, w: 72, h: 80 },
+          rugs: [
+            { x: 240, y: 120, w: 220, h: 150, color: '#14532d', border: '#fbbf24' },
+            { x: 590, y: 320, w: 220, h: 150, color: '#7f1d1d', border: '#fbbf24' }
+          ],
+          decor: [
+            { type: 'fireplace', x: 430, y: 26, w: 100, h: 36 },
+            { type: 'bed', x: 780, y: 60, w: 120, h: 100 }
+          ],
+          walls: [
+            { x: 0, y: 0, w: 960, h: 24 },
+            { x: 0, y: 576, w: 960, h: 24 },
+            { x: 0, y: 0, w: 24, h: 600 },
+            { x: 936, y: 0, w: 24, h: 600 },
+            { x: 210, y: 24, w: 22, h: 210 },
+            { x: 480, y: 180, w: 22, h: 220 },
+            { x: 480, y: 480, w: 22, h: 96 },
+            { x: 690, y: 24, w: 22, h: 170 }
+          ],
+          hidingSpots: [
+            { type: 'tree', x: 350, y: 290, r: 34 },
+            { type: 'closet', x: 110, y: 90, r: 30 },
+            { type: 'tree', x: 780, y: 395, r: 34 },
+            { type: 'closet', x: 600, y: 80, r: 28 }
+          ],
+          gifts: [
+            { x: 125, y: 220, color: '#f59e0b', ribbon: '#7f1d1d' },
+            { x: 350, y: 145, color: '#ef4444', ribbon: '#fde047' },
+            { x: 840, y: 210, color: '#10b981', ribbon: '#fde047' },
+            { x: 660, y: 495, color: '#a855f7', ribbon: '#f8fafc', gold: true }
+          ],
+          enemies: [
+            {
+              type: 'owner', x: 560, y: 220, speed: 84, viewDist: 170, viewAngle: 0.95,
+              waypoints: [
+                { x: 560, y: 220, look: 0, wait: 1.0 },
+                { x: 840, y: 260, look: 2.3, wait: 1.2 },
+                { x: 570, y: 500, look: -1.5, wait: 1.0 }
+              ]
+            },
+            {
+              type: 'dog', x: 300, y: 460, speed: 108, viewDist: 145, viewAngle: 1.05, hearingDist: 125,
+              waypoints: [
+                { x: 260, y: 490, look: -0.6, wait: 0.7 },
+                { x: 420, y: 490, look: -2.0, wait: 0.6 },
+                { x: 420, y: 120, look: 2.8, wait: 0.7 },
+                { x: 260, y: 120, look: 1.5, wait: 0.6 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 3,
+          icon: '🏡',
+          name: '第三關：豪華別墅',
+          shortDesc: '豪宅配備監視器、雙警衛與紅色雷射警報器！避開機關偷走 5 份豪華禮物。',
+          winComment: '保安系統再頂級，也擋不住你的聖誕節潛行神技！',
+          theme: 'house',
+          isBoss: false,
+          spawn: { x: 84, y: 510 },
+          exit: { x: 36, y: 468, w: 72, h: 80 },
+          rugs: [
+            { x: 350, y: 210, w: 260, h: 180, color: '#4c1d95', border: '#f59e0b' }
+          ],
+          decor: [
+            { type: 'fireplace', x: 430, y: 26, w: 100, h: 36 },
+            { type: 'tv', x: 896, y: 240, w: 28, h: 120 }
+          ],
+          walls: [
+            { x: 0, y: 0, w: 960, h: 24 },
+            { x: 0, y: 576, w: 960, h: 24 },
+            { x: 0, y: 0, w: 24, h: 600 },
+            { x: 936, y: 0, w: 24, h: 600 },
+            { x: 230, y: 140, w: 22, h: 290 },
+            { x: 465, y: 130, w: 22, h: 130 },
+            { x: 465, y: 340, w: 22, h: 150 },
+            { x: 700, y: 130, w: 22, h: 320 }
+          ],
+          hidingSpots: [
+            { type: 'tree', x: 130, y: 105, r: 32 },
+            { type: 'tree', x: 355, y: 300, r: 32 },
+            { type: 'closet', x: 590, y: 68, r: 28 },
+            { type: 'closet', x: 820, y: 510, r: 28 }
+          ],
+          gifts: [
+            { x: 130, y: 290, color: '#ec4899', ribbon: '#fef08a' },
+            { x: 360, y: 110, color: '#10b981', ribbon: '#fde047' },
+            { x: 590, y: 300, color: '#f59e0b', ribbon: '#7f1d1d', gold: true },
+            { x: 820, y: 120, color: '#3b82f6', ribbon: '#fde047' },
+            { x: 820, y: 330, color: '#ef4444', ribbon: '#f8fafc', gold: true }
+          ],
+          cameras: [
+            { x: 252, y: 40, baseAngle: 0.9, swing: 0.65, speed: 1.4, dist: 190, fov: 0.62 },
+            { x: 680, y: 556, baseAngle: -2.1, swing: 0.7, speed: 1.6, dist: 190, fov: 0.62 }
+          ],
+          lasers: [
+            { x1: 252, y1: 260, x2: 465, y2: 260, period: 3.4, onTime: 1.7, offset: 0 },
+            { x1: 487, y1: 380, x2: 700, y2: 380, period: 3.4, onTime: 1.7, offset: 1.7 },
+            { x1: 722, y1: 240, x2: 936, y2: 240, period: 3.0, onTime: 1.4, offset: 0.8 }
+          ],
+          enemies: [
+            {
+              type: 'guard', x: 350, y: 490, speed: 92, viewDist: 175, viewAngle: 0.9,
+              waypoints: [
+                { x: 350, y: 510, look: -1.5, wait: 0.9 },
+                { x: 350, y: 160, look: 0, wait: 1.0 },
+                { x: 580, y: 160, look: 1.5, wait: 1.0 },
+                { x: 580, y: 510, look: 3.1, wait: 0.9 }
+              ]
+            },
+            {
+              type: 'guard', x: 820, y: 200, speed: 96, viewDist: 175, viewAngle: 0.9,
+              waypoints: [
+                { x: 820, y: 80, look: 1.57, wait: 1.1 },
+                { x: 820, y: 470, look: -1.57, wait: 1.1 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 4,
+          icon: '🎅',
+          name: '最終關：聖誕老人基地',
+          shortDesc: '三階段 Boss 戰！偷走 6 份禮物逼出聖誕老人狂暴模式，並奪下壓軸「北極星禮物」！',
+          winComment: '你連聖誕老人都騙過了！今年北極最傳奇的搞笑大盜非你莫屬！',
+          theme: 'northpole',
+          isBoss: true,
+          spawn: { x: 84, y: 510 },
+          exit: { x: 36, y: 468, w: 72, h: 80 },
+          rugs: [
+            { x: 330, y: 170, w: 300, h: 260, color: '#1e3a8a', border: '#38bdf8' }
+          ],
+          decor: [
+            { type: 'conveyor', x: 80, y: 150, w: 200, h: 36 },
+            { type: 'conveyor', x: 680, y: 410, w: 200, h: 36 }
+          ],
+          walls: [
+            { x: 0, y: 0, w: 960, h: 24 },
+            { x: 0, y: 576, w: 960, h: 24 },
+            { x: 0, y: 0, w: 24, h: 600 },
+            { x: 936, y: 0, w: 24, h: 600 },
+            { x: 260, y: 240, w: 70, h: 24 },
+            { x: 630, y: 330, w: 70, h: 24 },
+            { x: 465, y: 90, w: 30, h: 60 },
+            { x: 465, y: 450, w: 30, h: 60 }
+          ],
+          hidingSpots: [
+            { type: 'tree', x: 145, y: 95, r: 32 },
+            { type: 'tree', x: 815, y: 95, r: 32 },
+            { type: 'closet', x: 145, y: 485, r: 28 },
+            { type: 'tree', x: 815, y: 495, r: 32 }
+          ],
+          gifts: [
+            { x: 165, y: 280, color: '#ef4444', ribbon: '#fde047' },
+            { x: 480, y: 185, color: '#10b981', ribbon: '#f8fafc' },
+            { x: 785, y: 250, color: '#3b82f6', ribbon: '#fde047' },
+            { x: 480, y: 410, color: '#ec4899', ribbon: '#fde047' },
+            { x: 320, y: 110, color: '#f59e0b', ribbon: '#7f1d1d', gold: true },
+            { x: 650, y: 495, color: '#a855f7', ribbon: '#fef08a', gold: true }
+          ],
+          starGift: { x: 480, y: 300, color: '#fde047', ribbon: '#ef4444', gold: true, star: true },
+          cameras: [
+            { x: 480, y: 32, baseAngle: Math.PI / 2, swing: 0.9, speed: 1.5, dist: 165, fov: 0.55 }
+          ],
+          lasers: [
+            { x1: 330, y1: 240, x2: 465, y2: 240, period: 3.6, onTime: 1.5, offset: 0 },
+            { x1: 495, y1: 354, x2: 630, y2: 354, period: 3.6, onTime: 1.5, offset: 1.8 }
+          ],
+          enemies: [
+            {
+              type: 'santa', x: 480, y: 300, speed: 94, viewDist: 185, viewAngle: 1.0,
+              waypoints: [
+                { x: 380, y: 210, look: 0.5, wait: 0.7 },
+                { x: 580, y: 210, look: 2.0, wait: 0.7 },
+                { x: 580, y: 390, look: -2.5, wait: 0.7 },
+                { x: 380, y: 390, look: -0.6, wait: 0.7 }
+              ]
+            }
+          ]
+        }
+      ];
+
+      // ============================================================
+      // 遊戲狀態與實體
+      // ============================================================
+      let currentLevelIndex = 0;
+      let levelData = null;
+      let levelTime = 0;
+      let alertLevel = 0;
+      let gameClock = 0;
+      let screenShake = 0;
+      let bossPhase = 1;
+      let starSpawned = false;
+      let santaSweepAngle = 0;
+
+      const player = {
+        x: 80, y: 500, r: 14, angle: 0,
+        sneaking: false, hidden: false,
+        stealing: false, stealTarget: null, stealProgress: 0,
+        walkCycle: 0
+      };
+
+      let gifts = [];
+      let enemies = [];
+      let cameras = [];
+      let lasers = [];
+      let particles = [];
+      let floatingTexts = [];
+      const snowflakes = Array.from({ length: 48 }, () => ({
+        x: Math.random() * WORLD_W,
+        y: Math.random() * WORLD_H,
+        r: 1.2 + Math.random() * 2.4,
+        speedY: 16 + Math.random() * 28,
+        drift: -8 + Math.random() * 16,
+        alpha: 0.2 + Math.random() * 0.45
+      }));
+
+      // ============================================================
+      // 輸入處理
+      // ============================================================
+      const keys = {};
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        keys[e.code] = true;
+        sound.init();
+      });
+      window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+      });
+      document.querySelectorAll('.touch-btn').forEach((btn) => {
+        const k = btn.dataset.key;
+        const down = (e) => { e.preventDefault(); keys[k] = true; sound.init(); };
+        const up = (e) => { e.preventDefault(); keys[k] = false; };
+        btn.addEventListener('touchstart', down, { passive: false });
+        btn.addEventListener('touchend', up, { passive: false });
+        btn.addEventListener('touchcancel', up, { passive: false });
+        btn.addEventListener('mousedown', down);
+        btn.addEventListener('mouseup', up);
+        btn.addEventListener('mouseleave', up);
+      });
+
+      // ============================================================
+      // 幾何與碰撞工具
+      // ============================================================
+      function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+      function dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
+      function normAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+      function lerpAngle(a, b, t) {
+        return a + normAngle(b - a) * t;
+      }
+      function circleRectCollide(cx, cy, r, rect) {
+        const nearX = clamp(cx, rect.x, rect.x + rect.w);
+        const nearY = clamp(cy, rect.y, rect.y + rect.h);
+        return dist(cx, cy, nearX, nearY) < r;
+      }
+      function pointInRect(px, py, rect) {
+        return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
+      }
+      function segIntersect(x1, y1, x2, y2, x3, y3, x4, y4) {
+        const den = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+        if (Math.abs(den) < 1e-6) return null;
+        const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / den;
+        const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / den;
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+          return { x: x1 + t * (x2 - x1), y: y1 + t * (y2 - y1), t };
+        }
+        return null;
+      }
+      function castRay(x1, y1, x2, y2, walls) {
+        let bestT = 1;
+        let hitX = x2, hitY = y2;
+        for (const w of walls) {
+          const edges = [
+            [w.x, w.y, w.x + w.w, w.y],
+            [w.x + w.w, w.y, w.x + w.w, w.y + w.h],
+            [w.x + w.w, w.y + w.h, w.x, w.y + w.h],
+            [w.x, w.y + w.h, w.x, w.y]
+          ];
+          for (const e of edges) {
+            const hit = segIntersect(x1, y1, x2, y2, e[0], e[1], e[2], e[3]);
+            if (hit && hit.t < bestT) {
+              bestT = hit.t; hitX = hit.x; hitY = hit.y;
+            }
+          }
+        }
+        return { x: hitX, y: hitY, blocked: bestT < 0.999, t: bestT };
+      }
+      function hasLineOfSight(x1, y1, x2, y2, walls) {
+        return !castRay(x1, y1, x2, y2, walls).blocked;
+      }
+      function distPointToSeg(px, py, x1, y1, x2, y2) {
+        const l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+        if (l2 === 0) return dist(px, py, x1, y1);
+        const t = clamp(((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2, 0, 1);
+        return dist(px, py, x1 + t * (x2 - x1), y1 + t * (y2 - y1));
+      }
+
+      // ============================================================
+      // UI 與選單控制
+      // ============================================================
+      const screenMenu = document.getElementById('screen-menu');
+      const screenFail = document.getElementById('screen-fail');
+      const screenWin = document.getElementById('screen-win');
+      const hud = document.getElementById('hud');
+      const controlsBar = document.getElementById('controls-bar');
+
+      function updateMuteUI() {
+        const label = sound.muted ? '🔇 靜音' : '🔊 音效';
+        document.getElementById('btn-mute').textContent = label;
+        document.getElementById('btn-menu-mute').textContent = sound.muted ? '🔇 音效：關閉' : '🔊 音效：開啟';
+      }
+
+      function renderMenu() {
+        const grid = document.getElementById('level-grid');
+        grid.innerHTML = '';
+        LEVELS.forEach((lvl, idx) => {
+          const unlocked = lvl.id <= progress.unlocked;
+          const cleared = progress.cleared.includes(lvl.id);
+          const card = document.createElement('button');
+          card.className = `text-left rounded-2xl p-4 border transition-all flex flex-col gap-1.5 ${
+            unlocked
+              ? 'bg-slate-800/80 hover:bg-slate-700/85 border-white/15 hover:border-amber-300/60 cursor-pointer shadow-lg hover:-translate-y-0.5'
+              : 'bg-slate-900/60 border-white/5 opacity-55 cursor-not-allowed'
+          }`;
+          card.disabled = !unlocked;
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-base sm:text-lg font-black ${unlocked ? 'text-amber-200' : 'text-slate-400'}">${lvl.icon} ${lvl.name}</span>
+              ${cleared ? '<span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">已通關</span>' : unlocked ? '<span class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-amber-500/20 text-amber-300">可挑戰</span>' : '<span class="text-xs text-slate-500">🔒 未解鎖</span>'}
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">${lvl.shortDesc}</p>
+          `;
+          if (unlocked) card.onclick = () => { sound.init(); startLevel(idx); };
+          grid.appendChild(card);
+        });
+      }
+
+      function showMenu() {
+        state = 'menu';
+        screenMenu.classList.remove('hidden');
+        screenFail.classList.add('hidden');
+        screenWin.classList.add('hidden');
+        hud.classList.add('hidden');
+        controlsBar.classList.add('hidden');
+        document.getElementById('touch-controls').classList.add('hidden');
+        renderMenu();
+      }
+
+      function startLevel(idx) {
+        currentLevelIndex = idx;
+        levelData = LEVELS[idx];
+        state = 'playing';
+        levelTime = 0;
+        alertLevel = 0;
+        screenShake = 0;
+        bossPhase = 1;
+        starSpawned = false;
+        santaSweepAngle = 0;
+
+        player.x = levelData.spawn.x;
+        player.y = levelData.spawn.y;
+        player.angle = -0.3;
+        player.sneaking = false;
+        player.hidden = false;
+        player.stealing = false;
+        player.stealTarget = null;
+        player.stealProgress = 0;
+        player.walkCycle = 0;
+
+        gifts = levelData.gifts.map((g, i) => ({
+          ...g, id: i, stolen: false,
+          stealTime: g.gold ? 1.15 : 0.85,
+          bob: Math.random() * Math.PI * 2
+        }));
+
+        enemies = levelData.enemies.map((e) => ({
+          ...e,
+          angle: e.waypoints[0].look ?? 0,
+          wpIndex: 0,
+          waitTimer: 0,
+          seeingPlayer: false,
+          walkCycle: 0
+        }));
+
+        cameras = (levelData.cameras || []).map((c) => ({
+          ...c, angle: c.baseAngle, phase: 0, seeingPlayer: false
+        }));
+
+        lasers = (levelData.lasers || []).map((l) => ({
+          ...l, active: false
+        }));
+
+        particles = [];
+        floatingTexts = [];
+
+        screenMenu.classList.add('hidden');
+        screenFail.classList.add('hidden');
+        screenWin.classList.add('hidden');
+        hud.classList.remove('hidden');
+        controlsBar.classList.remove('hidden');
+        resizeCanvas();
+        updateHUD();
+      }
+
+      function triggerFail(reason) {
+        if (state !== 'playing') return;
+        state = 'fail';
+        sound.playCaught();
+        document.getElementById('fail-reason').textContent = reason;
+        screenFail.classList.remove('hidden');
+        hud.classList.add('hidden');
+        controlsBar.classList.add('hidden');
+        document.getElementById('touch-controls').classList.add('hidden');
+      }
+
+      function triggerWin() {
+        if (state !== 'playing') return;
+        state = 'win';
+        sound.playWin();
+        const lvl = levelData;
+        if (!progress.cleared.includes(lvl.id)) progress.cleared.push(lvl.id);
+        if (lvl.id + 1 > progress.unlocked && lvl.id < LEVELS.length) {
+          progress.unlocked = lvl.id + 1;
+        }
+        saveProgress();
+
+        const stolenCount = gifts.filter(g => g.stolen).length;
+        const mins = String(Math.floor(levelTime / 60)).padStart(2, '0');
+        const secs = String(Math.floor(levelTime % 60)).padStart(2, '0');
+        document.getElementById('win-title').textContent = lvl.id === LEVELS.length ? '終極大盜誕生！' : '任務完成！';
+        document.getElementById('win-comment').textContent = lvl.winComment;
+        document.getElementById('win-gifts').textContent = `${stolenCount}/${gifts.length}`;
+        document.getElementById('win-time').textContent = `${mins}:${secs}`;
+        document.getElementById('btn-win-next').classList.toggle('hidden', currentLevelIndex >= LEVELS.length - 1);
+
+        screenWin.classList.remove('hidden');
+        hud.classList.add('hidden');
+        controlsBar.classList.add('hidden');
+        document.getElementById('touch-controls').classList.add('hidden');
+      }
+
+      function spawnConfetti(x, y, count = 18, gold = false) {
+        const colors = gold ? ['#fde047', '#f59e0b', '#fef08a', '#ffffff'] : ['#ef4444', '#10b981', '#3b82f6', '#fde047', '#f472b6'];
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 50 + Math.random() * 140;
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20,
+            size: 3 + Math.random() * 4,
+            color: colors[i % colors.length],
+            life: 0.6 + Math.random() * 0.5,
+            maxLife: 1.1
+          });
+        }
+      }
+
+      function addFloatText(x, y, text, color = '#fde047') {
+        floatingTexts.push({ x, y, text, color, life: 1.2, maxLife: 1.2 });
+      }
+
+      function updateHUD() {
+        document.getElementById('hud-level-name').textContent = `${levelData.icon} ${levelData.name}`;
+        const stolen = gifts.filter(g => g.stolen).length;
+        document.getElementById('hud-gifts').textContent = `${stolen}/${gifts.length}`;
+
+        const phaseBadge = document.getElementById('hud-phase-badge');
+        if (levelData.isBoss) {
+          phaseBadge.classList.remove('hidden');
+          phaseBadge.textContent = bossPhase === 1 ? 'BOSS 階段 1' : bossPhase === 2 ? 'BOSS 階段 2 (警戒提升)' : 'BOSS 狂暴階段 3！';
+        } else {
+          phaseBadge.classList.add('hidden');
+        }
+
+        const statusBadge = document.getElementById('hud-status-badge');
+        if (player.hidden) {
+          statusBadge.textContent = '躲藏中 🙈';
+          statusBadge.className = 'px-2 py-0.5 rounded-full bg-emerald-600/80 text-white text-[11px]';
+        } else if (player.stealing) {
+          statusBadge.textContent = '偷竊中...';
+          statusBadge.className = 'px-2 py-0.5 rounded-full bg-amber-500/90 text-slate-950 text-[11px]';
+        } else if (player.sneaking) {
+          statusBadge.textContent = '躡手躡腳';
+          statusBadge.className = 'px-2 py-0.5 rounded-full bg-sky-600/80 text-white text-[11px]';
+        } else {
+          statusBadge.textContent = '潛行中';
+          statusBadge.className = 'px-2 py-0.5 rounded-full bg-slate-700 text-slate-200 text-[11px]';
+        }
+
+        const pct = Math.round(alertLevel);
+        document.getElementById('hud-alert-text').textContent = `${pct}%`;
+        const bar = document.getElementById('hud-alert-bar');
+        bar.style.width = `${pct}%`;
+        const alertBox = document.getElementById('hud-alert-box');
+        if (pct >= 70) {
+          bar.className = 'h-full bg-red-500 transition-all duration-75';
+          document.getElementById('hud-alert-text').className = 'text-red-400';
+          alertBox.classList.add('alert-pulse');
+        } else if (pct >= 35) {
+          bar.className = 'h-full bg-amber-400 transition-all duration-75';
+          document.getElementById('hud-alert-text').className = 'text-amber-300';
+          alertBox.classList.remove('alert-pulse');
+        } else {
+          bar.className = 'h-full bg-emerald-400 transition-all duration-75';
+          document.getElementById('hud-alert-text').className = 'text-emerald-300';
+          alertBox.classList.remove('alert-pulse');
+        }
+
+        const allStolen = stolen === gifts.length && (!levelData.isBoss || starSpawned);
+        document.getElementById('escape-hint').classList.toggle('hidden', !allStolen);
+      }
+
+      // 按鈕事件綁定
+      document.getElementById('btn-mute').onclick = () => { sound.init(); sound.toggleMute(); updateMuteUI(); };
+      document.getElementById('btn-menu-mute').onclick = () => { sound.init(); sound.toggleMute(); updateMuteUI(); };
+      document.getElementById('btn-restart').onclick = () => { sound.init(); startLevel(currentLevelIndex); };
+      document.getElementById('btn-menu').onclick = () => showMenu();
+      document.getElementById('btn-fail-retry').onclick = () => { sound.init(); startLevel(currentLevelIndex); };
+      document.getElementById('btn-fail-menu').onclick = () => showMenu();
+      document.getElementById('btn-win-next').onclick = () => {
+        sound.init();
+        if (currentLevelIndex < LEVELS.length - 1) startLevel(currentLevelIndex + 1);
+      };
+      document.getElementById('btn-win-retry').onclick = () => { sound.init(); startLevel(currentLevelIndex); };
+      document.getElementById('btn-win-menu').onclick = () => showMenu();
+
+      // ============================================================
+      // 遊戲邏輯更新
+      // ============================================================
+      function update(dt) {
+        gameClock += dt;
+
+        // 雪花背景
+        for (const s of snowflakes) {
+          s.y += s.speedY * dt;
+          s.x += s.drift * dt;
+          if (s.y > WORLD_H) { s.y = -4; s.x = Math.random() * WORLD_W; }
+          if (s.x < 0) s.x = WORLD_W;
+          if (s.x > WORLD_W) s.x = 0;
+        }
+
+        if (state !== 'playing') return;
+        levelTime += dt;
+        if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 18);
+
+        // 玩家移動
+        let mx = 0, my = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+        player.sneaking = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+        const moving = mx !== 0 || my !== 0;
+
+        if (moving) {
+          const len = Math.hypot(mx, my);
+          mx /= len; my /= len;
+          const speed = player.sneaking ? 95 : 175;
+          const nx = player.x + mx * speed * dt;
+          const ny = player.y + my * speed * dt;
+          let hitX = false, hitY = false;
+          for (const w of levelData.walls) {
+            if (circleRectCollide(nx, player.y, player.r, w)) hitX = true;
+            if (circleRectCollide(player.x, ny, player.r, w)) hitY = true;
+          }
+          if (!hitX) player.x = nx;
+          if (!hitY) player.y = ny;
+          player.angle = lerpAngle(player.angle, Math.atan2(my, mx), Math.min(1, dt * 14));
+          player.walkCycle += dt * (player.sneaking ? 6 : 11);
+          sound.playStep(player.sneaking);
+        }
+
+        // 躲藏判定
+        player.hidden = false;
+        for (const h of levelData.hidingSpots) {
+          if (dist(player.x, player.y, h.x, h.y) < h.r + 4) {
+            player.hidden = true;
+            break;
+          }
+        }
+
+        // 偷竊判定
+        const wantSteal = !!(keys['KeyE'] || keys['Space']);
+        let nearestGift = null;
+        let bestDist = 48;
+        for (const g of gifts) {
+          if (g.stolen) continue;
+          const d = dist(player.x, player.y, g.x, g.y);
+          if (d < bestDist) { bestDist = d; nearestGift = g; }
+        }
+        if (wantSteal && nearestGift && !moving) {
+          if (player.stealTarget !== nearestGift) {
+            player.stealTarget = nearestGift;
+            player.stealProgress = 0;
+          }
+          player.stealing = true;
+          const prevTick = Math.floor(player.stealProgress * 5);
+          player.stealProgress += dt / nearestGift.stealTime;
+          if (Math.floor(player.stealProgress * 5) > prevTick) sound.playStealTick();
+
+          if (player.stealProgress >= 1) {
+            nearestGift.stolen = true;
+            player.stealing = false;
+            player.stealTarget = null;
+            player.stealProgress = 0;
+            sound.playStealSuccess(!!nearestGift.star);
+            spawnConfetti(nearestGift.x, nearestGift.y, nearestGift.star ? 34 : 18, !!nearestGift.gold);
+            addFloatText(nearestGift.x, nearestGift.y - 16, nearestGift.star ? '★ 北極星禮物入手！' : '+1 禮物！', nearestGift.gold ? '#fde047' : '#6ee7b7');
+
+            // Boss 戰階段推進
+            if (levelData.isBoss) {
+              const stolenCount = gifts.filter(g => g.stolen).length;
+              if (bossPhase === 1 && stolenCount >= 3) {
+                bossPhase = 2;
+                sound.playPhaseUp();
+                screenShake = 8;
+                addFloatText(480, 120, '聖誕老人起疑了！速度提升！', '#fbbf24');
+              } else if (bossPhase === 2 && stolenCount >= 6 && !starSpawned) {
+                bossPhase = 3;
+                starSpawned = true;
+                sound.playPhaseUp();
+                screenShake = 12;
+                gifts.push({ ...levelData.starGift, id: 99, stolen: false, stealTime: 1.3, bob: 0 });
+                addFloatText(480, 260, '⚠ 北極星禮物出現！聖誕老人狂暴！', '#f87171');
+              }
+            }
+          }
+        } else {
+          player.stealing = false;
+          player.stealTarget = null;
+          player.stealProgress = 0;
+        }
+
+        // 偵測狀態累加
+        let detectedRate = 0;
+        let failReason = '你在敵人的視線中被當場抓包了！';
+
+        // 更新監視器
+        for (const c of cameras) {
+          c.phase += dt * c.speed;
+          c.angle = c.baseAngle + Math.sin(c.phase) * c.swing;
+          c.seeingPlayer = false;
+          if (!player.hidden) {
+            const d = dist(c.x, c.y, player.x, player.y);
+            if (d < c.dist) {
+              const ang = Math.abs(normAngle(Math.atan2(player.y - c.y, player.x - c.x) - c.angle));
+              if (ang < c.fov / 2 && hasLineOfSight(c.x, c.y, player.x, player.y, levelData.walls)) {
+                c.seeingPlayer = true;
+                detectedRate = Math.max(detectedRate, 85);
+                failReason = '監視器鎖定了你的身影，警報大響！';
+              }
+            }
+          }
+        }
+
+        // 更新雷射警報器
+        for (const l of lasers) {
+          const cycle = (levelTime + l.offset) % l.period;
+          l.active = cycle < l.onTime;
+          if (l.active && !player.hidden) {
+            if (distPointToSeg(player.x, player.y, l.x1, l.y1, l.x2, l.y2) < player.r - 2) {
+              detectedRate = Math.max(detectedRate, 260);
+              screenShake = 6;
+              failReason = '不小心碰到紅色雷射警報器，整棟屋子都亮了！';
+            }
+          }
+        }
+
+        // 更新敵人與視線偵測
+        for (const e of enemies) {
+          let speedMult = 1;
+          let viewMult = 1;
+          if (e.type === 'santa' && levelData.isBoss) {
+            speedMult = bossPhase === 1 ? 1 : bossPhase === 2 ? 1.25 : 1.5;
+            viewMult = bossPhase === 1 ? 1 : bossPhase === 2 ? 1.15 : 1.25;
+            if (bossPhase === 3) santaSweepAngle += dt * 2.2;
+          }
+
+          if (e.waitTimer > 0) {
+            e.waitTimer -= dt;
+            const wp = e.waypoints[e.wpIndex];
+            const targetLook = (e.type === 'santa' && bossPhase === 3) ? santaSweepAngle : (wp.look ?? e.angle);
+            e.angle = lerpAngle(e.angle, targetLook, Math.min(1, dt * 4));
+          } else {
+            const wp = e.waypoints[e.wpIndex];
+            const dx = wp.x - e.x;
+            const dy = wp.y - e.y;
+            const d = Math.hypot(dx, dy);
+            if (d < 8) {
+              e.waitTimer = wp.wait || 0.8;
+              e.wpIndex = (e.wpIndex + 1) % e.waypoints.length;
+            } else {
+              const sp = e.speed * speedMult;
+              e.x += (dx / d) * sp * dt;
+              e.y += (dy / d) * sp * dt;
+              e.angle = lerpAngle(e.angle, Math.atan2(dy, dx), Math.min(1, dt * 6));
+              e.walkCycle += dt * (e.type === 'dog' ? 14 : 7) * speedMult;
+            }
+          }
+
+          // 視線偵測
+          e.seeingPlayer = false;
+          if (!player.hidden) {
+            const d = dist(e.x, e.y, player.x, player.y);
+            const vDist = e.viewDist * viewMult;
+            if (d < vDist) {
+              const ang = Math.abs(normAngle(Math.atan2(player.y - e.y, player.x - e.x) - e.angle));
+              if (ang < e.viewAngle / 2 && hasLineOfSight(e.x, e.y, player.x, player.y, levelData.walls)) {
+                e.seeingPlayer = true;
+                detectedRate = Math.max(detectedRate, e.type === 'santa' ? 105 : 95);
+                failReason = e.type === 'dog' ? '看門狗汪汪大叫，把大家都吵醒了！'
+                           : e.type === 'santa' ? '聖誕老人抓包：「你今年只能拿到煤炭啦！」'
+                           : e.type === 'guard' ? '警衛用手電筒鎖定了你！'
+                           : '屋主轉身正好看到你在搬禮物！';
+              }
+            }
+            // 狗狗聽覺偵測
+            if (e.type === 'dog' && moving && !player.sneaking && d < (e.hearingDist || 120)) {
+              e.seeingPlayer = true;
+              detectedRate = Math.max(detectedRate, 65);
+              failReason = '腳步聲太大把看門狗驚動了！記得按住 Shift 潛行。';
+            }
+          }
+        }
+
+        // 更新警戒值
+        if (detectedRate > 0) {
+          alertLevel = Math.min(100, alertLevel + detectedRate * dt);
+          sound.playAlertBeep(alertLevel / 100);
+          if (alertLevel >= 100) {
+            triggerFail(failReason);
+            return;
+          }
+        } else {
+          alertLevel = Math.max(0, alertLevel - (player.hidden ? 45 : 28) * dt);
+        }
+
+        // 過關出口判定
+        const allStolen = gifts.every(g => g.stolen) && (!levelData.isBoss || starSpawned);
+        if (allStolen && pointInRect(player.x, player.y, levelData.exit)) {
+          triggerWin();
+          return;
+        }
+
+        // 粒子與浮動文字
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 180 * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y -= 28 * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        updateHUD();
+      }
+
+      // ============================================================
+      // 場景與精緻角色繪製
+      // ============================================================
+      function drawFloor() {
+        const isNorth = levelData?.theme === 'northpole';
+        ctx.fillStyle = isNorth ? '#1e293b' : '#2d1e14';
+        ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+        ctx.strokeStyle = isNorth ? 'rgba(148, 163, 184, 0.12)' : 'rgba(255, 220, 180, 0.06)';
+        ctx.lineWidth = 1;
+        const step = isNorth ? 48 : 36;
+        for (let y = 0; y < WORLD_H; y += step) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD_W, y); ctx.stroke();
+        }
+        if (isNorth) {
+          for (let x = 0; x < WORLD_W; x += step) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, WORLD_H); ctx.stroke();
+          }
+        }
+
+        if (!levelData) return;
+
+        for (const r of (levelData.rugs || [])) {
+          ctx.fillStyle = r.color;
+          ctx.fillRect(r.x, r.y, r.w, r.h);
+          ctx.strokeStyle = r.border;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(r.x + 6, r.y + 6, r.w - 12, r.h - 12);
+        }
+
+        for (const d of (levelData.decor || [])) {
+          if (d.type === 'fireplace') {
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(d.x, d.y, d.w, d.h);
+            const flicker = Math.sin(gameClock * 12) * 3;
+            ctx.fillStyle = '#f97316';
+            ctx.beginPath();
+            ctx.arc(d.x + d.w / 2, d.y + d.h - 6, 16 + flicker, Math.PI, 0);
+            ctx.fill();
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(d.x + d.w / 2, d.y + d.h - 6, 9 + flicker * 0.5, Math.PI, 0);
+            ctx.fill();
+          } else if (d.type === 'bed') {
+            ctx.fillStyle = '#451a03';
+            ctx.fillRect(d.x, d.y, d.w, d.h);
+            ctx.fillStyle = '#f1f5f9';
+            ctx.fillRect(d.x + 8, d.y + 8, d.w - 16, 26);
+            ctx.fillStyle = '#991b1b';
+            ctx.fillRect(d.x + 8, d.y + 38, d.w - 16, d.h - 46);
+          } else if (d.type === 'tv') {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(d.x, d.y, d.w, d.h);
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.3)';
+            ctx.fillRect(d.x + 4, d.y + 6, d.w - 8, d.h - 12);
+          } else if (d.type === 'conveyor') {
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(d.x, d.y, d.w, d.h);
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 3;
+            const offset = (gameClock * 40) % 24;
+            for (let x = d.x + offset; x < d.x + d.w; x += 24) {
+              ctx.beginPath(); ctx.moveTo(x, d.y + 4); ctx.lineTo(x, d.y + d.h - 4); ctx.stroke();
+            }
+          }
+        }
+
+        const ex = levelData.exit;
+        const ready = gifts.every(g => g.stolen) && (!levelData.isBoss || starSpawned);
+        ctx.fillStyle = ready ? `rgba(16, 185, 129, ${0.35 + Math.sin(gameClock * 6) * 0.15})` : 'rgba(16, 185, 129, 0.16)';
+        ctx.fillRect(ex.x, ex.y, ex.w, ex.h);
+        ctx.strokeStyle = ready ? '#34d399' : '#059669';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(ex.x, ex.y, ex.w, ex.h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#a7f3d0';
+        ctx.font = 'bold 12px "Noto Sans TC"';
+        ctx.textAlign = 'center';
+        ctx.fillText(ready ? '逃脫出口!' : '出口', ex.x + ex.w / 2, ex.y + ex.h / 2 + 4);
+      }
+
+      function drawWalls() {
+        for (const w of levelData.walls) {
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.fillRect(w.x + 5, w.y + 6, w.w, w.h);
+          ctx.fillStyle = levelData.theme === 'northpole' ? '#334155' : '#451a03';
+          ctx.fillRect(w.x, w.y, w.w, w.h);
+          ctx.fillStyle = levelData.theme === 'northpole' ? '#475569' : '#78350f';
+          ctx.fillRect(w.x, w.y, w.w, Math.min(8, w.h));
+        }
+      }
+
+      function drawHidingSpots() {
+        for (const h of levelData.hidingSpots) {
+          if (h.type === 'tree') {
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            ctx.beginPath(); ctx.ellipse(h.x, h.y + 8, h.r, h.r * 0.78, 0, 0, Math.PI * 2); ctx.fill();
+            const layers = [[h.r, '#14532d'], [h.r * 0.76, '#15803d'], [h.r * 0.5, '#16a34a']];
+            layers.forEach(([r, col]) => {
+              ctx.fillStyle = col;
+              ctx.beginPath(); ctx.arc(h.x, h.y, r, 0, Math.PI * 2); ctx.fill();
+            });
+            const bulbs = [[-12, -10, '#ef4444'], [12, -6, '#fde047'], [-6, 12, '#38bdf8'], [10, 12, '#f472b6']];
+            bulbs.forEach(([ox, oy, c]) => {
+              ctx.fillStyle = c;
+              ctx.beginPath(); ctx.arc(h.x + ox, h.y + oy, 3.5, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath(); ctx.arc(h.x, h.y, 5, 0, Math.PI * 2); ctx.fill();
+          } else {
+            ctx.fillStyle = '#3f2718';
+            ctx.fillRect(h.x - h.r, h.y - h.r * 0.7, h.r * 2, h.r * 1.4);
+            ctx.strokeStyle = '#92400e';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(h.x - h.r, h.y - h.r * 0.7, h.r * 2, h.r * 1.4);
+            ctx.fillStyle = '#d97706';
+            ctx.beginPath(); ctx.arc(h.x - 4, h.y, 2.5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(h.x + 4, h.y, 2.5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+
+      function drawGifts() {
+        for (const g of gifts) {
+          if (g.stolen) continue;
+          const bob = Math.sin(gameClock * 4 + g.bob) * 2.5;
+          const size = g.star ? 28 : g.gold ? 22 : 19;
+          ctx.save();
+          ctx.translate(g.x, g.y + bob);
+          if (g.gold || g.star) {
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+            ctx.beginPath(); ctx.arc(0, 0, size * 0.95 + Math.sin(gameClock * 6) * 4, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = g.color;
+          ctx.fillRect(-size / 2, -size / 2, size, size);
+          ctx.fillStyle = g.ribbon;
+          ctx.fillRect(-3, -size / 2, 6, size);
+          ctx.fillRect(-size / 2, -3, size, 6);
+          ctx.restore();
+        }
+      }
+
+      function drawVisionCone(ox, oy, angle, fov, radius, alert = false) {
+        const rays = 24;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        for (let i = 0; i <= rays; i++) {
+          const a = angle - fov / 2 + (fov * i) / rays;
+          const end = castRay(ox, oy, ox + Math.cos(a) * radius, oy + Math.sin(a) * radius, levelData.walls);
+          ctx.lineTo(end.x, end.y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = alert ? 'rgba(239, 68, 68, 0.36)' : 'rgba(254, 240, 138, 0.20)';
+        ctx.fill();
+        ctx.strokeStyle = alert ? 'rgba(239, 68, 68, 0.7)' : 'rgba(254, 240, 138, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      function drawLasers() {
+        for (const l of lasers) {
+          ctx.beginPath();
+          ctx.moveTo(l.x1, l.y1);
+          ctx.lineTo(l.x2, l.y2);
+          if (l.active) {
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.92)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(254, 202, 202, 0.95)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          } else {
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.25)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 6]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          ctx.fillStyle = '#475569';
+          ctx.beginPath(); ctx.arc(l.x1, l.y1, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(l.x2, l.y2, 5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function drawPlayer() {
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        if (player.hidden) ctx.globalAlpha = 0.48;
+
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+        ctx.beginPath(); ctx.ellipse(0, 6, 15, 11, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.rotate(player.angle);
+        const swing = Math.sin(player.walkCycle) * 4;
+
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath(); ctx.ellipse(swing, -9, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(-swing, 9, 5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+
+        const lootCount = gifts.filter(g => g.stolen).length;
+        const bagR = 7 + Math.min(lootCount, 6) * 1.1;
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath(); ctx.ellipse(-10, 0, bagR, bagR * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        if (lootCount > 0) {
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-13, -4, 4, 4);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(-11, 1, 4, 4);
+        }
+
+        ctx.fillStyle = '#18181b';
+        ctx.beginPath(); ctx.ellipse(0, 0, 11, 13, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#3f3f46';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-4, -10); ctx.lineTo(4, 10); ctx.moveTo(-4, 10); ctx.lineTo(4, -10); ctx.stroke();
+
+        ctx.fillStyle = '#5c3824';
+        ctx.beginPath(); ctx.arc(7 - swing * 0.6, -11, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(7 + swing * 0.6, 11, 3.5, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = '#5c3824';
+        ctx.beginPath(); ctx.arc(2, 0, 9.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#18181b';
+        ctx.beginPath(); ctx.arc(-0.5, 0, 9.2, Math.PI * 0.45, Math.PI * 1.55); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(6.5, -3.2, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(6.5, 3.2, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath(); ctx.arc(7.2, -3.2, 1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(7.2, 3.2, 1, 0, Math.PI * 2); ctx.fill();
+
+        ctx.restore();
+
+        if (player.stealing && player.stealTarget) {
+          ctx.beginPath();
+          ctx.arc(player.stealTarget.x, player.stealTarget.y, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * player.stealProgress);
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+        }
+      }
+
+      function drawEnemy(e) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath(); ctx.ellipse(0, 6, 15, 11, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.rotate(e.angle);
+
+        const swing = Math.sin(e.walkCycle) * 3.5;
+
+        if (e.type === 'dog') {
+          ctx.strokeStyle = '#b45309';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(-19, Math.sin(gameClock * 16) * 5); ctx.stroke();
+          ctx.fillStyle = '#d97706';
+          ctx.beginPath(); ctx.ellipse(0, 0, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(4, -7, 4, 14);
+          ctx.fillStyle = '#b45309';
+          ctx.beginPath(); ctx.arc(10, 0, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#78350f';
+          ctx.beginPath(); ctx.ellipse(7, -6, 3.5, 5, -0.4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(7, 6, 3.5, 5, 0.4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(16, 0, 2, 0, Math.PI * 2); ctx.fill();
+        } else if (e.type === 'santa') {
+          if (bossPhase === 3) {
+            ctx.fillStyle = `rgba(239, 68, 68, ${0.25 + Math.sin(gameClock * 12) * 0.1})`;
+            ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath(); ctx.ellipse(0, 0, 15, 17, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(8, 0, 10, -Math.PI * 0.55, Math.PI * 0.55); ctx.fill();
+          ctx.fillStyle = '#b91c1c';
+          ctx.beginPath(); ctx.arc(-1, 0, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(-11, swing * 0.6, 4, 0, Math.PI * 2); ctx.fill();
+        } else if (e.type === 'guard') {
+          ctx.fillStyle = '#1e3a8a';
+          ctx.beginPath(); ctx.ellipse(0, 0, 11, 13, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(-2, -13, 5, 3);
+          ctx.fillRect(-2, 10, 5, 3);
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(8, 6, 10, 4);
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath(); ctx.arc(18, 8, 2.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#172554';
+          ctx.beginPath(); ctx.arc(1, 0, 8.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fbbf24';
+          ctx.fillRect(6, -2, 3, 4);
+        } else {
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath(); ctx.ellipse(0, 0, 11, 13, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f3d2b3';
+          ctx.beginPath(); ctx.arc(2, 0, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#78350f';
+          ctx.beginPath(); ctx.arc(-1, 0, 8.5, Math.PI * 0.45, Math.PI * 1.55); ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath(); ctx.arc(10, 8, 3.5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+
+        if (e.seeingPlayer) {
+          ctx.fillStyle = '#ef4444';
+          ctx.font = '900 20px "Noto Sans TC"';
+          ctx.textAlign = 'center';
+          ctx.fillText('!', e.x, e.y - 22);
+        }
+      }
+
+      function render() {
+        ctx.save();
+        if (screenShake > 0) {
+          ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+        }
+
+        drawFloor();
+
+        if (levelData) {
+          for (const e of enemies) {
+            const vMult = (e.type === 'santa' && levelData.isBoss) ? (bossPhase === 1 ? 1 : bossPhase === 2 ? 1.15 : 1.25) : 1;
+            drawVisionCone(e.x, e.y, e.angle, e.viewAngle, e.viewDist * vMult, e.seeingPlayer);
+          }
+          for (const c of cameras) {
+            drawVisionCone(c.x, c.y, c.angle, c.fov, c.dist, c.seeingPlayer);
+          }
+
+          drawLasers();
+          drawHidingSpots();
+          drawGifts();
+          drawPlayer();
+          for (const e of enemies) drawEnemy(e);
+          drawWalls();
+
+          for (const c of cameras) {
+            ctx.fillStyle = c.seeingPlayer ? '#ef4444' : '#334155';
+            ctx.beginPath(); ctx.arc(c.x, c.y, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#94a3b8';
+            ctx.beginPath(); ctx.arc(c.x + Math.cos(c.angle) * 6, c.y + Math.sin(c.angle) * 6, 3.5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+
+        for (const p of particles) {
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x, p.y, p.size, p.size);
+        }
+        ctx.globalAlpha = 1;
+
+        for (const ft of floatingTexts) {
+          ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+          ctx.fillStyle = ft.color;
+          ctx.font = '900 15px "Noto Sans TC"';
+          ctx.textAlign = 'center';
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
+        ctx.globalAlpha = 1;
+
+        for (const s of snowflakes) {
+          ctx.fillStyle = `rgba(255,255,255,${s.alpha})`;
+          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 聖誕倒數計時器
+      // ============================================================
+      function updateXmasCountdown() {
+        const now = new Date();
+        const year = now.getFullYear();
+        let xmas = new Date(year, 11, 25, 0, 0, 0);
+        const isTodayXmas = now.getMonth() === 11 && now.getDate() === 25;
+
+        const labelEl = document.getElementById('xmas-countdown-label');
+        const cdEl = document.getElementById('xmas-countdown');
+        if (!labelEl || !cdEl) return;
+
+        if (isTodayXmas) {
+          labelEl.textContent = '🎉 祝你聖誕節快樂！';
+          cdEl.textContent = '🎄 任務開偷！ 🎄';
+          return;
+        }
+        if (now > xmas) {
+          xmas = new Date(year + 1, 11, 25, 0, 0, 0);
+        }
+        const diff = xmas - now;
+        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+        const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+        const mins = Math.floor((diff / (1000 * 60)) % 60);
+        const secs = Math.floor((diff / 1000) % 60);
+
+        labelEl.textContent = `⏳ 距離 ${xmas.getFullYear()} 聖誕節還有`;
+        cdEl.textContent = `${String(days).padStart(2, '0')}天 ${String(hours).padStart(2, '0')}時 ${String(mins).padStart(2, '0')}分 ${String(secs).padStart(2, '0')}秒`;
+      }
+      updateXmasCountdown();
+      setInterval(updateXmasCountdown, 1000);
+
+      // ============================================================
+      // 全螢幕飄雪動畫（DOM 雪花）
+      // ============================================================
+      const snowLayer = document.getElementById('global-snow');
+      if (snowLayer) {
+        const flakeCount = 45;
+        for (let i = 0; i < flakeCount; i++) {
+          const flake = document.createElement('div');
+          flake.className = 'global-flake';
+          const size = 2 + Math.random() * 4.5;
+          flake.style.width = `${size}px`;
+          flake.style.height = `${size}px`;
+          flake.style.left = `${Math.random() * 100}vw`;
+          flake.style.opacity = `${0.3 + Math.random() * 0.6}`;
+          flake.style.animationDuration = `${6 + Math.random() * 10}s`;
+          flake.style.animationDelay = `${-Math.random() * 15}s`;
+          snowLayer.appendChild(flake);
+        }
+      }
+
+      // ============================================================
+      // 遊戲主迴圈與初始化
+      // ============================================================
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      applyAllResultArtwork();
+      updateMuteUI();
+      resizeCanvas();
+      showMenu();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
